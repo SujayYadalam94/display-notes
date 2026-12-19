@@ -24,7 +24,7 @@ web/index.html         the drawing page (hosted free on GitHub Pages)
 tools/                 tests you can run before flashing
 ```
 
-The notes themselves live in a **second, private repo** (`love-notes-data`), in a folder called `display/`:
+The notes themselves live in a **second, private repo** (`display-notes-data`), in a folder called `display/`:
 
 | File | What it is |
 |---|---|
@@ -40,18 +40,18 @@ Two repos are needed because free GitHub Pages only works on public repos. This 
 
 ### 1. Create the two GitHub repos
 
-1. **Code repo (public).** On github.com press **+ → New repository**. Name it `love-notes`, choose **Public**, and create it. Push this folder to it:
+1. **Code repo (public).** On github.com press **+ → New repository**. Name it `display-notes`, choose **Public**, and create it. Push this folder to it:
    ```sh
-   cd love-notes
+   cd display-notes
    git add .
    git commit -m "Love notes"
-   git remote add origin git@github.com:YOUR-USERNAME/love-notes.git
+   git remote add origin git@github.com:YOUR-USERNAME/display-notes.git
    git push -u origin main
    ```
-2. **Turn on Pages.** In the `love-notes` repo: **Settings → Pages → Build and deployment → Source: Deploy from a branch**, branch **main**, folder **/ (root)**, **Save**. After a minute the drawing page is at
-   `https://YOUR-USERNAME.github.io/love-notes/web/`
-   (if your account uses a custom domain, it is `https://your-domain/love-notes/web/`).
-3. **Data repo (private).** Create another repository named `love-notes-data`. Choose **Private** and tick **Add a README file** so the `main` branch exists.
+2. **Turn on Pages.** In the `display-notes` repo: **Settings → Pages → Build and deployment → Source: Deploy from a branch**, branch **main**, folder **/ (root)**, **Save**. After a minute the drawing page is at
+   `https://YOUR-USERNAME.github.io/display-notes/web/`
+   (if your account uses a custom domain, it is `https://your-domain/display-notes/web/`).
+3. **Data repo (private).** Create another repository named `display-notes-data`. Choose **Private** and tick **Add a README file** so the `main` branch exists.
 
 ### 2. Create two access tokens
 
@@ -61,10 +61,12 @@ For each token: **github.com → your picture → Settings → Developer setting
 
 | | Phone token | Panel token |
 |---|---|---|
-| Name | `love-notes phone` | `love-notes panel` |
-| Repository access | Only select repositories → `love-notes-data` | Only select repositories → `love-notes-data` |
-| Permissions → Repository → Contents | **Read and write** | **Read-only** |
+| Name | `display-notes phone` | `display-notes panel` |
+| Repository access | Only select repositories → `display-notes-data` | Only select repositories → `display-notes-data` |
+| Permissions → **Add permissions** → tick **Contents**, then set its Access | **Read and write** | **Read-only** |
 | Expiration | Your choice | **No expiration** (see below) |
+
+The Permissions box starts with only **Metadata** in it. That is added automatically and is not enough on its own: press **+ Add permissions**, tick **Contents**, and a Contents row appears with its own Access drop-down.
 
 Copy each token when it is shown; GitHub shows it only once.
 
@@ -84,14 +86,14 @@ Copy each token when it is shown; GitHub shows it only once.
 In `firmware/love_notes/`, copy `secrets.example.h` to a new file named `secrets.h` and fill it in:
 
 - `WIFI_SSID`, `WIFI_PASSWORD`: the Wi-Fi **where the panel will live** (her home). It must be a 2.4 GHz network; the panel cannot join 5 GHz-only networks.
-- `GITHUB_OWNER`: your GitHub username. `GITHUB_REPO`: `love-notes-data`.
+- `GITHUB_OWNER`: your GitHub username. `GITHUB_REPO`: `display-notes-data`.
 - `GITHUB_TOKEN`: the **panel** (read-only) token.
 
 `secrets.h` is listed in `.gitignore`, so git will not upload it.
 
 **Testing at home first.** Put your own Wi-Fi in `secrets.h`, test, then change it to hers and flash again before you hand the panel over. To test the final version without being at her place, set your phone's hotspot to the same name and password as her Wi-Fi.
 
-**Changing the Wi-Fi later.** Edit `secrets.h` and flash again over USB. If she gets a new router, the no-reflash fix is to give the new network the same name and password as the old one.
+**Changing the Wi-Fi later.** Edit `secrets.h` and flash again over USB (step 5). If she gets a new router, the no-reflash fix is to give the new network the same name and password as the old one.
 
 ### 5. Flash the panel
 
@@ -102,14 +104,20 @@ In `firmware/love_notes/`, copy `secrets.example.h` to a new file named `secrets
 5. **Tools → Port →** the port that appears when the panel is plugged in.
 6. Press **Upload** (the arrow button).
 
-**If the upload cannot find the panel:** it is asleep. Behind the stand are two small buttons. Hold **Boot**, tap **Reset**, release **Boot**, then press Upload again. After the upload finishes, tap **Reset** once.
+**The panel must be awake to accept an upload**, and it is asleep almost all the time. So:
+
+1. Press **Verify** (the tick button) first and wait for it to finish, so the program is already built.
+2. Tap **Reset** (one of the two small buttons behind the stand). When the panel is plugged into a computer, it then stays awake for about a minute.
+3. Press **Upload** straight away.
+
+**Do not hold the Boot button.** Seeed's guide suggests Boot + Reset, but on this panel that leaves the chip stuck, and the upload fails with `Wrong boot mode detected (0x1)`. If you see that, tap Reset on its own and upload again.
 
 The first time it starts, the panel shows a welcome screen, then checks for a note. You can change the welcome words at the top of `love_notes.ino` (`WELCOME_LINE_1`, `WELCOME_LINE_2`) and the drawing in `drawWelcomeScreen()`.
 
 ### 6. Test end to end
 
-1. On your phone open the drawing page (`…/love-notes/web/`). Add it to your home screen for easy access.
-2. Tap **Settings** and enter your username, `love-notes-data`, `main`, and the **phone** token. Save.
+1. On your phone open the drawing page (`…/display-notes/web/`). Add it to your home screen for easy access.
+2. Tap **Settings** and enter your username, `display-notes-data`, `main`, and the **phone** token. Save.
 3. Draw something and press **Send to the panel**. You should see "Sent! It'll appear within ~20 minutes."
 4. Tap the panel's **Reset** button to make it check immediately. The screen flashes for a few seconds and shows your note.
 5. To watch what the panel is doing, open **Tools → Serial Monitor** (115200 baud) and tap Reset. It prints each step.
@@ -142,6 +150,7 @@ At the top of `love_notes.ino`:
 | `MAX_FAILURES_BEFORE_NOTE` | 12 | Failed checks in a row before an "offline" label appears (12 × 20 min = 4 hours) |
 | `SHOW_TEST_PATTERN` | 0 | 1 draws a test picture instead of running normally |
 | `ALLOW_INSECURE_TLS` | 0 | Leave at 0. See the comment in the sketch |
+| `UPLOAD_WINDOW_SEC` | 45 | After Reset, how long the panel stays awake for uploading. Only applies while plugged into a computer |
 
 ## What the panel does when things go wrong
 
@@ -153,7 +162,7 @@ At the top of `love_notes.ino`:
 
 The panel cannot measure its own battery: on Seeed's circuit board the battery is not connected to any pin the processor can read, so there is no low-battery icon.
 
-Seeed quotes about three months for a screen refresh every six hours. Checking Wi-Fi every 20 minutes uses more than that, so expect less; the real figure has not been measured. To stretch it, raise `CHECK_INTERVAL_MIN`. Leaving the panel plugged into a USB-C charger avoids the question entirely.
+Seeed quotes about three months for a screen refresh every six hours. Checking Wi-Fi every 20 minutes uses more than that, so expect less. Measured on the panel: a check that finds nothing new keeps it awake for about 5 to 6 seconds, and one that redraws the screen about 11 seconds. Battery life itself has not been measured. To stretch it, raise `CHECK_INTERVAL_MIN`. Leaving the panel plugged into a USB-C charger avoids the question entirely.
 
 ## Troubleshooting
 
@@ -195,9 +204,9 @@ The first runs the real encoder from `web/index.html` on a test picture, decodes
 
 Simpler, but anyone who finds the repo can see every note and all past ones.
 
-1. Skip the data repo and the panel token. Create the phone token for `love-notes` instead.
-2. In `love_notes.ino` set `REPO_IS_PRIVATE` to 0. In `secrets.h` set `GITHUB_REPO` to `love-notes` and `GITHUB_TOKEN` to `""`.
-3. In the drawing page's Settings, use `love-notes` as the repo name.
+1. Skip the data repo and the panel token. Create the phone token for `display-notes` instead.
+2. In `love_notes.ino` set `REPO_IS_PRIVATE` to 0. In `secrets.h` set `GITHUB_REPO` to `display-notes` and `GITHUB_TOKEN` to `""`.
+3. In the drawing page's Settings, use `display-notes` as the repo name.
 
 ## Privacy notes
 

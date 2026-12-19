@@ -30,6 +30,7 @@
 #include <LittleFS.h>
 #include <esp_sleep.h>
 #include <esp_timer.h>
+#include <driver/usb_serial_jtag.h>
 
 #include "TFT_eSPI.h"  // this is Seeed_GFX; it reads driver.h
 #include "image_format.h"
@@ -69,6 +70,11 @@
 #define WIFI_TIMEOUT_SEC 15   // give up joining Wi-Fi after this long
 #define HTTP_TIMEOUT_MS 10000 // give up on a stalled download after this long
 #define AWAKE_LIMIT_SEC 120   // safety net: never stay awake longer than this
+
+// Uploading a new program only works while the panel is awake. So when Reset
+// is pressed AND the panel is plugged into a computer, it stays awake this many
+// extra seconds before sleeping. (On battery or a plain charger it does not.)
+#define UPLOAD_WINDOW_SEC 45
 
 // The welcome screen shown the very first time the panel is switched on.
 // Change the words here; change the drawing in drawWelcomeScreen() below.
@@ -110,13 +116,20 @@ static uint64_t sleepMicroseconds() {
   return (uint64_t)CHECK_INTERVAL_MIN * 60ULL * 1000000ULL;
 }
 
-void goToSleep() {
-  Serial.printf("Awake for %lu ms. Sleeping %d minutes.\n", (unsigned long)millis(), CHECK_INTERVAL_MIN);
+void goToSleep(bool startedByHand) {
   http.end();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   if (displayStarted) epaper.sleep();  // puts the screen's own chip to sleep too
   prefs.end();
+  Serial.printf("Finished after %lu ms.\n", (unsigned long)millis());
+
+  if (startedByHand && usb_serial_jtag_is_connected()) {
+    Serial.printf("Plugged into a computer: staying awake %d s so you can upload. Press Upload now.\n", UPLOAD_WINDOW_SEC);
+    Serial.flush();
+    delay(UPLOAD_WINDOW_SEC * 1000UL);
+  }
+  Serial.printf("Sleeping %d minutes.\n", CHECK_INTERVAL_MIN);
   Serial.flush();
   esp_sleep_enable_timer_wakeup(sleepMicroseconds());
   esp_deep_sleep_start();  // never returns; the next wake starts at setup()
@@ -302,6 +315,19 @@ int startDownload(const char *name) {
   return code;
 }
 
+// Explains a failed download in the Serial Monitor.
+void logDownloadFailure(const char *name, int code) {
+  if (code < 0) {
+    Serial.printf("%s: could not connect to GitHub (%s).\n", name, HTTPClient::errorToString(code).c_str());
+  } else if (code == 401) {
+    Serial.printf("%s: GitHub answered 401: the token in secrets.h is wrong or expired.\n", name);
+  } else if (code == 404) {
+    Serial.printf("%s: GitHub answered 404: no note has been sent yet, or the repo name, branch or token is wrong.\n", name);
+  } else {
+    Serial.printf("%s: GitHub answered %d.\n", name, code);
+  }
+}
+
 // Pulls one text value out of a small JSON document, e.g. the id from
 // {"id": "20260101T120000Z-ab12", ...}. Enough for meta.json; not a full parser.
 String jsonText(const String &json, const char *key) {
@@ -350,7 +376,7 @@ private:
 bool downloadImage(const String &expectedCrc) {
   int code = startDownload("message.bin");
   if (code != HTTP_CODE_OK) {
-    Serial.printf("message.bin: download failed (%d %s).\n", code, HTTPClient::errorToString(code).c_str());
+    logDownloadFailure("message.bin", code);
     http.end();
     lastProblem = PROBLEM_SERVER;
     return false;
@@ -404,7 +430,7 @@ CheckResult checkForNewNote(const String &lastId, String &newId) {
 
   int code = startDownload("meta.json");
   if (code != HTTP_CODE_OK) {
-    Serial.printf("meta.json: download failed (%d %s).\n", code, HTTPClient::errorToString(code).c_str());
+    logDownloadFailure("meta.json", code);
     http.end();
     lastProblem = PROBLEM_SERVER;
     return CHECK_FAILED;
@@ -472,7 +498,7 @@ void setup() {
     lastProblem = PROBLEM_NONE;
 
   } else if (result == CHECK_UNCHANGED) {
-    Serial.println("No new note. Screen left alone.");
+    Serial.println(labelShown ? "No new note." : "No new note. Screen left alone.");
     failuresInARow = 0;
     lastProblem = PROBLEM_NONE;
     if (labelShown) {
@@ -485,8 +511,10 @@ void setup() {
 
   } else {
     if (failuresInARow < 60000) failuresInARow++;
-    Serial.printf("Check failed (%u in a row). Screen left alone.\n", (unsigned)failuresInARow);
-    if (failuresInARow >= MAX_FAILURES_BEFORE_NOTE && !labelShown) {
+    Serial.printf("Check failed (%u in a row).\n", (unsigned)failuresInARow);
+    if (failuresInARow < MAX_FAILURES_BEFORE_NOTE || labelShown) {
+      Serial.println("Screen left alone.");
+    } else {
       Serial.println("Offline for a long time: adding the offline label.");
       restoreLastPicture();
       drawOfflineLabel();
@@ -495,7 +523,7 @@ void setup() {
     }
   }
 
-  goToSleep();
+  goToSleep(!wokeByTimer);
 }
 
 void loop() {

@@ -13,7 +13,7 @@
 
 // The GitHub repo that holds display/message.bin and display/meta.json.
 #define GITHUB_OWNER "your-github-username"
-#define GITHUB_REPO "love-notes-data"
+#define GITHUB_REPO "display-notes-data"
 #define GITHUB_BRANCH "main"
 
 // Only needed when the repo is private (REPO_IS_PRIVATE = 1 in love_notes.ino).
