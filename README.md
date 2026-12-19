@@ -1,5 +1,3 @@
-# display-notes
-=======
 # Love Notes
 
 Draw or type a note on your phone. A few minutes later it appears on a Seeed Studio XIAO 7.5" ePaper Panel in someone else's home.
