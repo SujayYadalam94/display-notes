@@ -1,0 +1,8 @@
+# Wi-Fi password and GitHub token live here. Never commit it.
+secrets.h
+
+# Build output and editor clutter
+build/
+*.bin.tmp
+.DS_Store
+.vscode/

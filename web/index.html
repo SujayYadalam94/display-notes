@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Love Notes</title>
+<style>
+  :root {
+    --paper: #f7f2ea;
+    --card: #fffdf9;
+    --ink: #2a2522;
+    --muted: #776c63;
+    --line: #e0d5c6;
+    --accent: #b23a55;
+    --accent-dark: #8f2b42;
+    --ok: #2e6b4a;
+    --err: #a3271f;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
+    padding: 0 max(12px, env(safe-area-inset-right)) 32px max(12px, env(safe-area-inset-left));
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { touch-action: manipulation; cursor: pointer; }
+
+  header {
+    display: flex; align-items: baseline; gap: 10px;
+    max-width: 840px; margin: 0 auto; padding: 14px 0 10px;
+  }
+  header h1 { font: 600 22px/1 Georgia, "Times New Roman", serif; margin: 0; letter-spacing: .2px; }
+  header h1 span { color: var(--accent); }
+  header .spacer { flex: 1; }
+  .link-btn {
+    background: none; border: 0; padding: 8px 6px; color: var(--muted);
+    text-decoration: underline; text-underline-offset: 3px;
+  }
+  .link-btn:hover { color: var(--ink); }
+
+  main { max-width: 840px; margin: 0 auto; display: grid; gap: 14px; }
+
+  /* The drawing surface. The canvas is always 800x480 pixels inside; CSS only scales it. */
+  .canvas-wrap {
+    background: #fff; border: 1px solid var(--line); border-radius: 6px;
+    box-shadow: 0 1px 0 #fff inset, 0 6px 18px rgba(60, 40, 20, .08);
+    overflow: hidden; line-height: 0;
+  }
+  canvas { display: block; width: 100%; height: auto; }
+  #draw { touch-action: none; cursor: crosshair; }
+
+  .tools { display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn {
+    min-height: 44px; min-width: 44px; padding: 0 14px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  }
+  .btn:hover { border-color: #cbbda9; }
+  .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn:focus-visible, .link-btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .size { padding: 0; width: 44px; display: grid; place-items: center; }
+  .size i { display: block; background: currentColor; border-radius: 50%; }
+  .size:nth-of-type(1) i { width: 5px; height: 5px; }
+  .size:nth-of-type(2) i { width: 10px; height: 10px; }
+  .size:nth-of-type(3) i { width: 18px; height: 18px; }
+  .divider { width: 1px; height: 28px; background: var(--line); margin: 0 2px; }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px; display: grid; gap: 10px;
+  }
+  .panel[hidden] { display: none; }
+  .panel textarea { width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; resize: vertical; }
+  .panel select { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .field { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+  .field input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .hint { margin: 0; font-size: 13px; color: var(--muted); }
+
+  .preview h2, .send h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  /* A dark frame, like the panel's bezel. */
+  .bezel { background: #3a3531; padding: 10px; border-radius: 10px; }
+  .bezel canvas { image-rendering: pixelated; border-radius: 2px; }
+
+  .primary {
+    width: 100%; min-height: 52px; border: 0; border-radius: 12px;
+    background: var(--accent); color: #fff; font-weight: 600; font-size: 17px;
+  }
+  .primary:hover { background: var(--accent-dark); }
+  .primary:disabled { opacity: .6; cursor: default; }
+  #status { margin: 10px 0 0; min-height: 1.4em; font-size: 15px; }
+  #status.ok { color: var(--ok); font-weight: 600; }
+  #status.error { color: var(--err); }
+  .fallback { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+  .fallback .link-btn { padding: 8px 4px; font-size: 13px; }
+
+  dialog {
+    border: 1px solid var(--line); border-radius: 14px; padding: 18px;
+    width: min(92vw, 460px); max-height: 88dvh; background: var(--card); color: var(--ink);
+  }
+  dialog::backdrop { background: rgba(40, 30, 25, .45); }
+  dialog h2 { margin: 0 0 4px; font: 600 19px/1.2 Georgia, serif; }
+  dialog label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); margin-top: 12px; }
+  dialog input[type="text"], dialog input[type="password"] {
+    min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 16px;
+  }
+  dialog .row { margin-top: 16px; }
+  .history-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+  .history-list button { width: 100%; text-align: left; }
+  #historyImage { width: 100%; border: 1px solid var(--line); border-radius: 6px; margin-top: 12px; image-rendering: pixelated; }
+  #selftest { white-space: pre-wrap; font: 13px/1.5 ui-monospace, Menlo, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+
+  /* Phone held sideways: canvas on the left filling the height, tools on the right. */
+  @media (orientation: landscape) and (max-height: 540px) {
+    header { padding: 6px 0 4px; }
+    header h1 { font-size: 17px; }
+    main { max-width: none; grid-template-columns: minmax(0, calc((100dvh - 56px) * 800 / 480)) minmax(220px, 1fr); align-items: start; }
+    .stage { grid-row: 1 / span 3; position: sticky; top: 6px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Love <span>Notes</span></h1>
+  <div class="spacer"></div>
+  <button class="link-btn" id="openHistory" type="button">History</button>
+  <button class="link-btn" id="openSettings" type="button">Settings</button>
+</header>
+
+<main>
+  <pre id="selftest" hidden></pre>
+
+  <section class="stage" aria-label="Drawing area">
+    <div class="canvas-wrap"><canvas id="draw" width="800" height="480"></canvas></div>
+  </section>
+
+  <section class="tools" aria-label="Tools">
+    <div class="row">
+      <button class="btn" type="button" data-tool="pen" aria-pressed="true">Pen</button>
+      <button class="btn" type="button" data-tool="eraser" aria-pressed="false">Eraser</button>
+      <button class="btn" type="button" data-tool="text" aria-pressed="false">Text</button>
+      <button class="btn" type="button" id="photoBtn">Photo</button>
+      <input type="file" id="photoInput" accept="image/*" hidden>
+    </div>
+    <div class="row">
+      <button class="btn size" type="button" data-size="0" aria-pressed="false" aria-label="Thin"><i></i></button>
+      <button class="btn size" type="button" data-size="1" aria-pressed="true" aria-label="Medium"><i></i></button>
+      <button class="btn size" type="button" data-size="2" aria-pressed="false" aria-label="Thick"><i></i></button>
+      <span class="divider"></span>
+      <button class="btn" type="button" id="undoBtn" disabled>Undo</button>
+      <button class="btn" type="button" id="clearBtn">Clear</button>
+    </div>
+
+    <div class="panel" id="textPanel" hidden>
+      <textarea id="textInput" placeholder="Type your note…" autocomplete="off"></textarea>
+      <div class="row">
+        <select id="textFont" aria-label="Font"></select>
+      </div>
+      <div class="field"><span>Size</span><input type="range" id="textSize" min="28" max="200" value="80"></div>
+      <p class="hint">Drag the words on the picture to move them.</p>
+      <div class="row">
+        <button class="btn" type="button" id="textPlace">Place</button>
+        <button class="btn" type="button" id="textCancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="panel" id="photoPanel" hidden>
+      <div class="field"><span>Size</span><input type="range" id="photoScale" min="20" max="200" value="100"></div>
+      <div class="field"><span>Threshold</span><input type="range" id="photoThreshold" min="20" max="235" value="128"></div>
+      <label class="check"><input type="checkbox" id="photoDither" checked> Dither (dots for shades of grey)</label>
+      <p class="hint">Drag the photo to move it. Threshold: left is lighter, right is darker.</p>
+      <div class="row">
+        <button class="btn" type="button" id="photoPlace">Place</button>
+        <button class="btn" type="button" id="photoCancel">Cancel</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="preview">
+    <h2>How it'll look on the panel</h2>
+    <div class="bezel"><canvas id="preview" width="800" height="480"></canvas></div>
+  </section>
+
+  <section class="send">
+    <button class="primary" type="button" id="sendBtn">Send to the panel</button>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p class="fallback">Sending not working? Download
+      <button class="link-btn" type="button" data-download="bin">message.bin</button>
+      <button class="link-btn" type="button" data-download="png">message.png</button>
+      <button class="link-btn" type="button" data-download="meta">meta.json</button>
+      and upload them to the repo's <code>display</code> folder by hand.</p>
+  </section>
+</main>
+
+<dialog id="settingsDialog">
+  <h2>Settings</h2>
+  <p class="hint" id="settingsHint">Where notes are stored. Saved only in this browser.</p>
+  <label>GitHub username (repo owner)
+    <input type="text" id="cfgOwner" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label>Repo name
+    <input type="text" id="cfgRepo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="love-notes-data"></label>
+  <label>Branch
+    <input type="text" id="cfgBranch" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="main"></label>
+  <label>Access token (fine-grained, Contents: Read and write, this repo only)
+    <input type="password" id="cfgToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></label>
+  <div class="row">
+    <button class="btn" type="button" id="cfgSave">Save</button>
+    <button class="btn" type="button" id="cfgForget">Forget token</button>
+    <button class="btn" type="button" id="cfgClose">Close</button>
+  </div>
+</dialog>
+
+<dialog id="historyDialog">
+  <h2>History</h2>
+  <p class="hint" id="historyHint">Your last 20 notes.</p>
+  <img id="historyImage" alt="A past note" hidden>
+  <div class="row" id="historyActions" hidden>
+    <button class="btn" type="button" id="historyLoad">Load into canvas</button>
+  </div>
+  <ul class="history-list" id="historyList"></ul>
+  <div class="row"><button class="btn" type="button" id="historyClose">Close</button></div>
+</dialog>
+
+<script>
+'use strict';
+
+/* === FORMAT-BEGIN ===========================================================
+   The image format. It must match firmware/love_notes/image_format.h, which is
+   the one place the format is defined:
+
+     800 x 480, exactly 48,000 bytes, row by row from the top, 100 bytes per row,
+     leftmost pixel of each byte = highest bit (0x80),  1 = WHITE, 0 = BLACK.
+
+   tools/test_format.sh runs this block against the firmware's C++ code.
+   (Everything between the FORMAT markers is plain JavaScript with no browser
+   features, so the test can run it outside a browser.)
+   ========================================================================== */
+const IMG_W = 800, IMG_H = 480, IMG_ROW_BYTES = 100, IMG_BYTES = 48000;
+
+// Brightness (0 = black .. 255 = white) of every pixel of an RGBA image.
+// See-through pixels count as white paper showing through.
+function rgbaToLuma(rgba) {
+  const n = rgba.length >> 2;
+  const luma = new Uint8Array(n);
+  for (let i = 0, p = 0; i < n; i++, p += 4) {
+    const a = rgba[p + 3] / 255;
+    const grey = (rgba[p] * 299 + rgba[p + 1] * 587 + rgba[p + 2] * 114) / 1000;
+    luma[i] = Math.round(grey * a + 255 * (1 - a));
+  }
+  return luma;
+}
+
+// RGBA pixels of an 800x480 picture -> the 48,000 bytes of message.bin.
+// A pixel at least as bright as `threshold` becomes white (bit 1), else black (bit 0).
+function encode1bpp(rgba, threshold) {
+  if (threshold === undefined) threshold = 128;
+  const luma = rgbaToLuma(rgba);
+  const out = new Uint8Array(IMG_BYTES);
+  for (let y = 0; y < IMG_H; y++) {
+    for (let x = 0; x < IMG_W; x++) {
+      if (luma[y * IMG_W + x] >= threshold) {
+        out[y * IMG_ROW_BYTES + (x >> 3)] |= 0x80 >> (x & 7);
+      }
+    }
+  }
+  return out;
+}
+
+// The reverse: is pixel (x, y) black in these message.bin bytes?
+function pixelIsBlack(bits, x, y) {
+  return (bits[y * IMG_ROW_BYTES + (x >> 3)] & (0x80 >> (x & 7))) === 0;
+}
+
+// message.bin bytes -> RGBA pixels (for the on-page preview and message.png).
+function decode1bppToRgba(bits, rgba) {
+  for (let y = 0; y < IMG_H; y++) {
+    for (let x = 0; x < IMG_W; x++) {
+      const v = pixelIsBlack(bits, x, y) ? 0 : 255;
+      const p = (y * IMG_W + x) * 4;
+      rgba[p] = rgba[p + 1] = rgba[p + 2] = v;
+      rgba[p + 3] = 255;
+    }
+  }
+  return rgba;
+}
+
+// CRC-32 checksum (same variant as zlib/PNG and the firmware's crc32Update).
+let CRC_TABLE = null;
+function crc32(bytes) {
+  if (!CRC_TABLE) {
+    CRC_TABLE = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      CRC_TABLE[n] = c >>> 0;
+    }
+  }
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function crc32Hex(bytes) {
+  return ('00000000' + crc32(bytes).toString(16)).slice(-8);
+}
+
+// Floyd-Steinberg dithering: turns shades of grey into a pattern of pure black
+// and white dots. Returns 0 or 255 for every pixel. A higher threshold gives a
+// darker result.
+function ditherFloydSteinberg(luma, w, h, threshold) {
+  const work = new Float32Array(luma);
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const value = work[i];
+      const result = value < threshold ? 0 : 255;
+      out[i] = result;
+      const error = value - result;
+      if (x + 1 < w) work[i + 1] += error * 7 / 16;
+      if (y + 1 < h) {
+        if (x > 0) work[i + w - 1] += error * 3 / 16;
+        work[i + w] += error * 5 / 16;
+        if (x + 1 < w) work[i + w + 1] += error * 1 / 16;
+      }
+    }
+  }
+  return out;
+}
+
+// Plain cut-off, no dots: darker than the threshold = black.
+function thresholdLuma(luma, threshold) {
+  const out = new Uint8Array(luma.length);
+  for (let i = 0; i < luma.length; i++) out[i] = luma[i] < threshold ? 0 : 255;
+  return out;
+}
+
+// The fixed test picture. Same rules as testPatternIsBlack() in image_format.h.
+function testPatternIsBlack(x, y) {
+  if (x === 0 || y === 0 || x === IMG_W - 1 || y === IMG_H - 1) return true;      // frame
+  if (x < 80 && y < 40) return true;                                               // corner block
+  if (x === 9 && y === 50) return true;                                            // one lone pixel
+  if (y >= 100 && y < 200 && x >= 100 && x < 700) return ((x >> 3) & 1) !== 0;     // 8-pixel stripes
+  if (y >= 300 && y < 320 && x >= 100 && x < 700) return (x % 3) === 0;            // fine lines
+  return false;
+}
+function testPatternRgba() {
+  const rgba = new Uint8ClampedArray(IMG_W * IMG_H * 4);
+  for (let y = 0; y < IMG_H; y++) {
+    for (let x = 0; x < IMG_W; x++) {
+      const v = testPatternIsBlack(x, y) ? 0 : 255;
+      const p = (y * IMG_W + x) * 4;
+      rgba[p] = rgba[p + 1] = rgba[p + 2] = v;
+      rgba[p + 3] = 255;
+    }
+  }
+  return rgba;
+}
+
+// Checks the encoder against hand-worked answers. Returns [{name, pass}].
+function formatSelfTest() {
+  const results = [];
+  const check = (name, pass) => results.push({ name: name, pass: !!pass });
+  const bits = encode1bpp(testPatternRgba());
+
+  check('file is exactly 48,000 bytes', bits.length === 48000);
+
+  let allMatch = true;
+  for (let y = 0; y < IMG_H && allMatch; y++) {
+    for (let x = 0; x < IMG_W; x++) {
+      if (pixelIsBlack(bits, x, y) !== testPatternIsBlack(x, y)) { allMatch = false; break; }
+    }
+  }
+  check('every pixel decodes back to the test picture', allMatch);
+
+  // Row 50: only the frame pixels (x = 0 and x = 799) and the lone pixel (x = 9) are black.
+  const row50 = 50 * IMG_ROW_BYTES;
+  check('leftmost pixel is the high bit (0x7F)', bits[row50] === 0x7F);
+  check('pixel x=9 is bit 6 of the second byte (0xBF)', bits[row50 + 1] === 0xBF);
+  check('rightmost pixel is the low bit of byte 99 (0xFE)', bits[row50 + 99] === 0xFE);
+  check('white pixels are 1 bits (0xFF)', bits[row50 + 50] === 0xFF);
+  // Row 1 runs through the corner block: x = 0..79 black, then white.
+  const row1 = 1 * IMG_ROW_BYTES;
+  check('black pixels are 0 bits (0x00)', bits[row1] === 0x00 && bits[row1 + 9] === 0x00 && bits[row1 + 10] === 0xFF);
+
+  const white = new Uint8ClampedArray(IMG_W * IMG_H * 4).fill(255);
+  const whiteBits = encode1bpp(white);
+  check('a blank white page is all 0xFF', whiteBits.every(function (b) { return b === 0xFF; }));
+  const clear = new Uint8ClampedArray(IMG_W * IMG_H * 4);
+  check('see-through pixels count as white', encode1bpp(clear).every(function (b) { return b === 0xFF; }));
+
+  const digits = new Uint8Array([49, 50, 51, 52, 53, 54, 55, 56, 57]);  // "123456789"
+  check('CRC-32 matches the standard check value', crc32(digits) === 0xCBF43926);
+  return results;
+}
+/* === FORMAT-END === */
+
+
+/* === GITHUB-BEGIN ===========================================================
+   Talking to GitHub. A "note" is three files in the repo's display/ folder:
+     message.bin   what the panel downloads and shows
+     message.png   the same picture for humans (used by History)
+     meta.json     a small file with an id; the panel re-downloads message.bin
+                   only when this id changes
+   They are saved in that order so the id changes last, once the picture is
+   already there.
+   ========================================================================== */
+const GH_API = 'https://api.github.com';
+const DISPLAY_DIR = 'display';
+
+class GhError extends Error {
+  constructor(status, detail) {
+    super(detail || ('HTTP ' + status));
+    this.status = status;   // 0 = could not reach GitHub at all
+  }
+}
+
+function bytesToBase64(bytes) {
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i], b1 = bytes[i + 1], b2 = bytes[i + 2];
+    out += A[b0 >> 2];
+    out += A[((b0 & 3) << 4) | ((b1 || 0) >> 4)];
+    out += i + 1 < bytes.length ? A[((b1 & 15) << 2) | ((b2 || 0) >> 6)] : '=';
+    out += i + 2 < bytes.length ? A[b2 & 63] : '=';
+  }
+  return out;
+}
+
+function ghRepoPath(cfg) {
+  return '/repos/' + encodeURIComponent(cfg.owner) + '/' + encodeURIComponent(cfg.repo);
+}
+
+async function ghFetch(cfg, method, path, body, accept) {
+  const options = {
+    method: method,
+    cache: 'no-store',   // always ask GitHub, never reuse an old answer
+    headers: {
+      'Authorization': 'Bearer ' + cfg.token,
+      'Accept': accept || 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    }
+  };
+  if (body) {
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+  try {
+    return await fetch(GH_API + path, options);
+  } catch (e) {
+    throw new GhError(0, 'network');
+  }
+}
+
+async function ghErrorFrom(res) {
+  let detail = '';
+  try { detail = (await res.json()).message || ''; } catch (e) { /* no JSON body */ }
+  return new GhError(res.status, detail);
+}
+
+// GitHub will only replace a file if you tell it which version you are
+// replacing (its "sha"). This fetches the sha of every file in display/.
+async function ghListShas(cfg) {
+  const res = await ghFetch(cfg, 'GET',
+    ghRepoPath(cfg) + '/contents/' + DISPLAY_DIR + '?ref=' + encodeURIComponent(cfg.branch));
+  if (res.status === 200) {
+    const list = await res.json();
+    const shas = {};
+    if (Array.isArray(list)) list.forEach(function (f) { shas[f.name] = f.sha; });
+    return shas;
+  }
+  if (res.status === 404) {
+    // Either display/ does not exist yet (first ever send), or the repo itself
+    // cannot be seen. Ask about the repo to tell the two apart.
+    const repoRes = await ghFetch(cfg, 'GET', ghRepoPath(cfg));
+    if (repoRes.status === 200) return {};
+    throw await ghErrorFrom(repoRes);
+  }
+  throw await ghErrorFrom(res);
+}
+
+async function ghPutFile(cfg, name, bytes, message, sha) {
+  const body = { message: message, content: bytesToBase64(bytes), branch: cfg.branch };
+  if (sha) body.sha = sha;
+  const res = await ghFetch(cfg, 'PUT', ghRepoPath(cfg) + '/contents/' + DISPLAY_DIR + '/' + name, body);
+  if (res.status === 200 || res.status === 201) return;
+  throw await ghErrorFrom(res);
+}
+
+// Saves the files one after another, in the order given.
+// files = [{ name, bytes, message }]
+async function sendNote(cfg, files, onProgress) {
+  let shas = await ghListShas(cfg);
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    if (onProgress) onProgress(i + 1, files.length, f.name);
+    try {
+      await ghPutFile(cfg, f.name, f.bytes, f.message, shas[f.name]);
+    } catch (e) {
+      // 409/422 mean "the sha you gave is out of date" (e.g. the file was
+      // changed from another device a moment ago). Look it up again, once.
+      if (e.status !== 409 && e.status !== 422) throw e;
+      shas = await ghListShas(cfg);
+      await ghPutFile(cfg, f.name, f.bytes, f.message, shas[f.name]);
+    }
+  }
+}
+
+// One commit to meta.json = one note sent. Newest first.
+async function ghListSends(cfg) {
+  const res = await ghFetch(cfg, 'GET', ghRepoPath(cfg) + '/commits?path=' + DISPLAY_DIR + '/meta.json&sha=' +
+    encodeURIComponent(cfg.branch) + '&per_page=20');
+  if (res.status !== 200) throw await ghErrorFrom(res);
+  const list = await res.json();
+  return list.map(function (c) { return { sha: c.sha, date: c.commit.committer.date }; });
+}
+
+// The picture as it was at a given point in the history.
+async function ghFetchPngAt(cfg, sha) {
+  const res = await ghFetch(cfg, 'GET',
+    ghRepoPath(cfg) + '/contents/' + DISPLAY_DIR + '/message.png?ref=' + sha, null, 'application/vnd.github.raw+json');
+  if (res.status !== 200) throw await ghErrorFrom(res);
+  return await res.blob();
+}
+
+// Turns a failure into a sentence a person can act on.
+function explainGhError(e) {
+  if (!(e instanceof GhError)) return 'Something unexpected went wrong: ' + (e && e.message ? e.message : e);
+  switch (e.status) {
+    case 0:   return 'Could not reach GitHub. Check your internet connection and try again.';
+    case 401: return 'GitHub rejected the token. It may have expired or been mistyped. Open Settings and paste a new one.';
+    case 403: return /rate limit/i.test(e.message)
+      ? 'GitHub is asking you to slow down. Wait a minute and try again.'
+      : 'The token is not allowed to write to this repo. It needs "Contents: Read and write" for this repo.';
+    case 404: return 'Repo not found. Check the username, repo name and branch in Settings, and that the token was created for this repo.';
+    case 409:
+    case 422: return 'GitHub refused the save (' + (e.message || 'conflict') + '). Wait a few seconds and press Send again.';
+    default:  return 'GitHub returned an error (' + e.status + (e.message ? ': ' + e.message : '') + '). Try again in a minute.';
+  }
+}
+/* === GITHUB-END === */
+
+
+/* ============================================================================
+   The page itself: drawing tools, preview, buttons.
+   ========================================================================== */
+const PANEL_CHECK_MINUTES = 20;   // keep in step with CHECK_INTERVAL_MIN in the firmware
+
+const $ = function (selector) { return document.querySelector(selector); };
+const canvas = $('#draw');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const previewCanvas = $('#preview');
+const previewCtx = previewCanvas.getContext('2d');
+
+const PEN_SIZES = [3, 7, 14];
+const ERASER_SIZES = [16, 36, 72];
+const FONTS = [
+  { name: 'Handwriting', css: '"Snell Roundhand", "Segoe Script", "Brush Script MT", cursive', weight: '700' },
+  { name: 'Serif',       css: 'Georgia, "Times New Roman", serif', weight: '700' },
+  { name: 'Clean',       css: '"Helvetica Neue", Helvetica, Arial, sans-serif', weight: '700' },
+  { name: 'Marker',      css: '"Marker Felt", "Chalkboard SE", "Comic Sans MS", cursive', weight: '400' }
+];
+const UNDO_LIMIT = 20;
+
+const state = {
+  tool: 'pen',
+  sizeIndex: 1,
+  pointerId: null,   // the finger/mouse currently drawing or dragging
+  last: null,        // last point of the stroke in progress
+  undo: [],          // earlier versions of the picture (brightness only, to save memory)
+  pending: null,     // text or photo that is being positioned and is not yet part of the picture
+  base: null,        // the picture underneath the pending item
+  drag: null         // offset between the finger and the pending item's centre
+};
+
+// ---- Picture basics ---------------------------------------------------------
+
+function fillWhite() {
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, IMG_W, IMG_H);
+}
+
+// The picture is always shades of grey, so one number per pixel is enough.
+function lumaOf(imageData) {
+  const d = imageData.data, out = new Uint8Array(IMG_W * IMG_H);
+  for (let i = 0; i < out.length; i++) out[i] = d[i * 4];
+  return out;
+}
+function putLuma(luma) {
+  const img = ctx.createImageData(IMG_W, IMG_H);
+  for (let i = 0; i < luma.length; i++) {
+    const p = i * 4;
+    img.data[p] = img.data[p + 1] = img.data[p + 2] = luma[i];
+    img.data[p + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function pushUndo(imageData) {
+  state.undo.push(lumaOf(imageData || ctx.getImageData(0, 0, IMG_W, IMG_H)));
+  if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+  $('#undoBtn').disabled = false;
+}
+function undo() {
+  if (state.pending) { cancelPending(); return; }
+  const previous = state.undo.pop();
+  if (previous) putLuma(previous);
+  $('#undoBtn').disabled = state.undo.length === 0;
+  changed();
+}
+
+// The 48,000 bytes that would be sent right now.
+function currentBits() {
+  return encode1bpp(ctx.getImageData(0, 0, IMG_W, IMG_H).data);
+}
+
+// ---- Preview and draft ------------------------------------------------------
+
+let previewTimer = null, draftTimer = null;
+
+// The preview is made by decoding the exact bytes that would be sent, so it
+// cannot disagree with what the panel receives.
+function updatePreview() {
+  const img = previewCtx.createImageData(IMG_W, IMG_H);
+  decode1bppToRgba(currentBits(), img.data);
+  previewCtx.putImageData(img, 0, 0);
+}
+function schedulePreview() {
+  if (previewTimer) return;
+  previewTimer = setTimeout(function () { previewTimer = null; updatePreview(); }, 90);
+}
+// Called after anything changes the picture.
+function changed() {
+  schedulePreview();
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, 700);
+}
+// The work in progress is kept in this browser so a reload does not lose it.
+function saveDraft() {
+  if (state.pending) return;
+  try { localStorage.setItem('lovenotes.draft', bytesToBase64(currentBits())); } catch (e) { /* storage full or blocked */ }
+}
+function loadDraft() {
+  try {
+    const saved = localStorage.getItem('lovenotes.draft');
+    if (!saved) return;
+    const text = atob(saved);
+    if (text.length !== IMG_BYTES) return;
+    const bits = new Uint8Array(IMG_BYTES);
+    for (let i = 0; i < IMG_BYTES; i++) bits[i] = text.charCodeAt(i);
+    const img = ctx.createImageData(IMG_W, IMG_H);
+    decode1bppToRgba(bits, img.data);
+    ctx.putImageData(img, 0, 0);
+  } catch (e) { /* ignore a damaged draft */ }
+}
+
+// ---- Pen and eraser ---------------------------------------------------------
+
+function pointOf(event) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (event.clientX - r.left) * IMG_W / r.width, y: (event.clientY - r.top) * IMG_H / r.height };
+}
+function strokeStyle() {
+  const erasing = state.tool === 'eraser';
+  return { color: erasing ? '#fff' : '#000', width: (erasing ? ERASER_SIZES : PEN_SIZES)[state.sizeIndex] };
+}
+function drawDot(p) {
+  const s = strokeStyle();
+  ctx.fillStyle = s.color;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, s.width / 2, 0, Math.PI * 2);
+  ctx.fill();
+}
+function drawLine(from, to) {
+  const s = strokeStyle();
+  ctx.strokeStyle = s.color;
+  ctx.lineWidth = s.width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x, to.y);
+  ctx.stroke();
+}
+
+canvas.addEventListener('pointerdown', function (event) {
+  if (state.pointerId !== null) return;   // ignore a second finger
+  event.preventDefault();
+  const p = pointOf(event);
+
+  if (state.tool === 'text' && !state.pending) {
+    beginText(p);
+    return;
+  }
+  state.pointerId = event.pointerId;
+  canvas.setPointerCapture(event.pointerId);
+
+  if (state.pending) {
+    state.drag = { dx: p.x - state.pending.x, dy: p.y - state.pending.y };
+  } else {
+    pushUndo();
+    state.last = p;
+    drawDot(p);
+    changed();
+  }
+});
+
+canvas.addEventListener('pointermove', function (event) {
+  if (event.pointerId !== state.pointerId) return;
+  event.preventDefault();
+  if (state.pending && state.drag) {
+    const p = pointOf(event);
+    state.pending.x = p.x - state.drag.dx;
+    state.pending.y = p.y - state.drag.dy;
+    renderPending();
+    return;
+  }
+  if (!state.last) return;
+  // Browsers bundle fast finger movements; unpack them for a smooth line.
+  const events = event.getCoalescedEvents ? event.getCoalescedEvents() : [];
+  (events.length ? events : [event]).forEach(function (e) {
+    const p = pointOf(e);
+    drawLine(state.last, p);
+    state.last = p;
+  });
+  changed();
+});
+
+function endPointer(event) {
+  if (event.pointerId !== state.pointerId) return;
+  state.pointerId = null;
+  state.last = null;
+  state.drag = null;
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+
+// ---- Text and photos: positioned first, then "placed" -----------------------
+
+function showPanel(which) {
+  $('#textPanel').hidden = which !== 'text';
+  $('#photoPanel').hidden = which !== 'photo';
+}
+
+function beginPending(item) {
+  commitPending();
+  state.base = ctx.getImageData(0, 0, IMG_W, IMG_H);
+  state.pending = item;
+  showPanel(item.type);
+  renderPending();
+}
+
+function renderPending() {
+  if (!state.pending) return;
+  ctx.putImageData(state.base, 0, 0);
+  if (state.pending.type === 'text') drawText(state.pending);
+  else drawPhoto(state.pending);
+  schedulePreview();
+}
+
+// Makes the pending item a permanent part of the picture.
+function commitPending() {
+  if (!state.pending) return;
+  if (state.pending.type === 'text' && !state.pending.text.trim()) { cancelPending(); return; }
+  pushUndo(state.base);
+  state.pending = null;
+  state.base = null;
+  showPanel(null);
+  changed();
+}
+
+function cancelPending() {
+  if (!state.pending) return;
+  ctx.putImageData(state.base, 0, 0);
+  state.pending = null;
+  state.base = null;
+  showPanel(null);
+  changed();
+}
+
+function beginText(point) {
+  beginPending({
+    type: 'text', x: point.x, y: point.y, text: '',
+    font: Number($('#textFont').value), size: Number($('#textSize').value)
+  });
+  $('#textInput').value = '';
+  $('#textInput').focus();
+}
+
+function drawText(t) {
+  const font = FONTS[t.font];
+  ctx.font = font.weight + ' ' + t.size + 'px ' + font.css;
+  ctx.fillStyle = '#000';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = t.text.split('\n');
+  const lineHeight = t.size * 1.15;
+  lines.forEach(function (line, i) {
+    ctx.fillText(line, t.x, t.y + (i - (lines.length - 1) / 2) * lineHeight);
+  });
+}
+
+// A photo is converted to pure black and white at the size it will be drawn,
+// so every dot lands on exactly one panel pixel.
+function photoBitmap(p) {
+  const key = p.scale + '|' + p.threshold + '|' + p.dither;
+  if (p.cacheKey === key) return p.cache;
+  const fit = Math.min(IMG_W / p.img.naturalWidth, IMG_H / p.img.naturalHeight) * p.scale;
+  const w = Math.max(8, Math.round(p.img.naturalWidth * fit));
+  const h = Math.max(8, Math.round(p.img.naturalHeight * fit));
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const cx = c.getContext('2d', { willReadFrequently: true });
+  cx.fillStyle = '#fff';
+  cx.fillRect(0, 0, w, h);
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(p.img, 0, 0, w, h);
+  const data = cx.getImageData(0, 0, w, h);
+  const luma = rgbaToLuma(data.data);
+  const bw = p.dither ? ditherFloydSteinberg(luma, w, h, p.threshold) : thresholdLuma(luma, p.threshold);
+  for (let i = 0; i < bw.length; i++) {
+    const q = i * 4;
+    data.data[q] = data.data[q + 1] = data.data[q + 2] = bw[i];
+    data.data[q + 3] = 255;
+  }
+  cx.putImageData(data, 0, 0);
+  p.cache = c;
+  p.cacheKey = key;
+  return c;
+}
+function drawPhoto(p) {
+  const c = photoBitmap(p);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(c, Math.round(p.x - c.width / 2), Math.round(p.y - c.height / 2));
+  ctx.imageSmoothingEnabled = true;
+}
+
+// ---- Toolbar wiring ---------------------------------------------------------
+
+function setTool(tool) {
+  if (state.pending) commitPending();
+  state.tool = tool;
+  document.querySelectorAll('[data-tool]').forEach(function (b) {
+    b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
+  });
+  if (tool === 'text') beginText({ x: IMG_W / 2, y: IMG_H / 2 });
+}
+document.querySelectorAll('[data-tool]').forEach(function (b) {
+  b.addEventListener('click', function () { setTool(b.dataset.tool); });
+});
+document.querySelectorAll('[data-size]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    state.sizeIndex = Number(b.dataset.size);
+    document.querySelectorAll('[data-size]').forEach(function (o) {
+      o.setAttribute('aria-pressed', String(o === b));
+    });
+  });
+});
+
+$('#undoBtn').addEventListener('click', undo);
+$('#clearBtn').addEventListener('click', function () {
+  if (state.pending) cancelPending();
+  pushUndo();
+  fillWhite();
+  changed();
+});
+document.addEventListener('keydown', function (event) {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !typing) {
+    event.preventDefault();
+    undo();
+  }
+});
+
+FONTS.forEach(function (font, i) {
+  const option = document.createElement('option');
+  option.value = String(i);
+  option.textContent = font.name;
+  $('#textFont').appendChild(option);
+});
+$('#textInput').addEventListener('input', function () {
+  if (state.pending && state.pending.type === 'text') { state.pending.text = this.value; renderPending(); }
+});
+$('#textFont').addEventListener('change', function () {
+  if (state.pending && state.pending.type === 'text') { state.pending.font = Number(this.value); renderPending(); }
+});
+$('#textSize').addEventListener('input', function () {
+  if (state.pending && state.pending.type === 'text') { state.pending.size = Number(this.value); renderPending(); }
+});
+$('#textPlace').addEventListener('click', commitPending);
+$('#textCancel').addEventListener('click', cancelPending);
+
+$('#photoBtn').addEventListener('click', function () { $('#photoInput').click(); });
+$('#photoInput').addEventListener('change', function () {
+  const file = this.files && this.files[0];
+  this.value = '';   // so choosing the same photo again still triggers this
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = function () {
+    URL.revokeObjectURL(url);
+    $('#photoScale').value = '100';
+    $('#photoThreshold').value = '128';
+    $('#photoDither').checked = true;
+    beginPending({ type: 'photo', img: img, x: IMG_W / 2, y: IMG_H / 2, scale: 1, threshold: 128, dither: true });
+  };
+  img.onerror = function () {
+    URL.revokeObjectURL(url);
+    setStatus('That file could not be opened as a picture.', 'error');
+  };
+  img.src = url;
+});
+$('#photoScale').addEventListener('input', function () {
+  if (state.pending && state.pending.type === 'photo') { state.pending.scale = Number(this.value) / 100; renderPending(); }
+});
+$('#photoThreshold').addEventListener('input', function () {
+  if (state.pending && state.pending.type === 'photo') { state.pending.threshold = Number(this.value); renderPending(); }
+});
+$('#photoDither').addEventListener('change', function () {
+  if (state.pending && state.pending.type === 'photo') { state.pending.dither = this.checked; renderPending(); }
+});
+$('#photoPlace').addEventListener('click', commitPending);
+$('#photoCancel').addEventListener('click', cancelPending);
+
+// ---- Settings (kept only in this browser's localStorage) --------------------
+
+function loadConfig() {
+  const get = function (key) { return (localStorage.getItem('lovenotes.' + key) || '').trim(); };
+  return { owner: get('owner'), repo: get('repo'), branch: get('branch') || 'main', token: get('token') };
+}
+function openSettings(hint) {
+  const cfg = loadConfig();
+  $('#cfgOwner').value = cfg.owner;
+  $('#cfgRepo').value = cfg.repo;
+  $('#cfgBranch').value = cfg.branch;
+  $('#cfgToken').value = cfg.token;
+  $('#settingsHint').textContent = hint || 'Where notes are stored. Saved only in this browser.';
+  $('#settingsDialog').showModal();
+}
+$('#openSettings').addEventListener('click', function () { openSettings(); });
+$('#cfgSave').addEventListener('click', function () {
+  localStorage.setItem('lovenotes.owner', $('#cfgOwner').value.trim());
+  localStorage.setItem('lovenotes.repo', $('#cfgRepo').value.trim());
+  localStorage.setItem('lovenotes.branch', $('#cfgBranch').value.trim() || 'main');
+  localStorage.setItem('lovenotes.token', $('#cfgToken').value.trim());
+  $('#settingsDialog').close();
+  setStatus('Settings saved.', '');
+});
+$('#cfgForget').addEventListener('click', function () {
+  localStorage.removeItem('lovenotes.token');
+  $('#cfgToken').value = '';
+  $('#settingsHint').textContent = 'Token forgotten. It is no longer stored in this browser.';
+});
+$('#cfgClose').addEventListener('click', function () { $('#settingsDialog').close(); });
+
+// ---- Sending ----------------------------------------------------------------
+
+function setStatus(text, kind) {
+  const el = $('#status');
+  el.textContent = text;
+  el.className = kind || '';
+}
+
+function makeMeta(bits) {
+  const now = new Date();
+  // e.g. 20260214T183005Z-3fa9 : the time, plus a few random characters so two
+  // notes sent in the same second still get different ids.
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const random = Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
+  return { id: stamp + '-' + random, sentAt: now.toISOString(), bytes: bits.length, crc32: crc32Hex(bits) };
+}
+function metaBytes(meta) {
+  return new TextEncoder().encode(JSON.stringify(meta, null, 2) + '\n');
+}
+async function previewPngBytes() {
+  updatePreview();
+  const blob = await new Promise(function (resolve) { previewCanvas.toBlob(resolve, 'image/png'); });
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+$('#sendBtn').addEventListener('click', async function () {
+  commitPending();
+  const cfg = loadConfig();
+  if (!cfg.owner || !cfg.repo || !cfg.token) {
+    openSettings('Fill these in once, then press Send again.');
+    return;
+  }
+  const bits = currentBits();
+  if (bits.every(function (b) { return b === 0xFF; }) && !confirm('The note is blank. Send it anyway?')) return;
+
+  const button = this;
+  button.disabled = true;
+  try {
+    const meta = makeMeta(bits);
+    const png = await previewPngBytes();
+    const label = 'note ' + meta.id;
+    await sendNote(cfg, [
+      { name: 'message.bin', bytes: bits, message: label + ' (picture for the panel)' },
+      { name: 'message.png', bytes: png, message: label + ' (preview)' },
+      { name: 'meta.json', bytes: metaBytes(meta), message: label }
+    ], function (step, total) { setStatus('Sending… (' + step + ' of ' + total + ')', ''); });
+    setStatus("Sent! It'll appear within ~" + PANEL_CHECK_MINUTES + ' minutes.', 'ok');
+  } catch (e) {
+    setStatus(explainGhError(e), 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+// ---- Manual fallback: download the files ------------------------------------
+
+function downloadBytes(bytes, filename, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+}
+document.querySelectorAll('[data-download]').forEach(function (b) {
+  b.addEventListener('click', async function () {
+    commitPending();
+    const bits = currentBits();
+    if (b.dataset.download === 'bin') downloadBytes(bits, 'message.bin', 'application/octet-stream');
+    if (b.dataset.download === 'png') downloadBytes(await previewPngBytes(), 'message.png', 'image/png');
+    if (b.dataset.download === 'meta') downloadBytes(metaBytes(makeMeta(bits)), 'meta.json', 'application/json');
+  });
+});
+
+// ---- History ----------------------------------------------------------------
+
+let historyImageUrl = null;
+
+$('#openHistory').addEventListener('click', async function () {
+  const cfg = loadConfig();
+  if (!cfg.owner || !cfg.repo || !cfg.token) { openSettings('Fill these in to see past notes.'); return; }
+  const list = $('#historyList');
+  list.textContent = '';
+  $('#historyImage').hidden = true;
+  $('#historyActions').hidden = true;
+  $('#historyHint').textContent = 'Loading…';
+  $('#historyDialog').showModal();
+  try {
+    const sends = await ghListSends(cfg);
+    $('#historyHint').textContent = sends.length ? 'Your last ' + sends.length + ' notes. Tap one to see it.' : 'No notes sent yet.';
+    sends.forEach(function (send) {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.className = 'btn';
+      button.type = 'button';
+      button.textContent = new Date(send.date).toLocaleString();
+      button.addEventListener('click', async function () {
+        $('#historyHint').textContent = 'Loading picture…';
+        try {
+          const blob = await ghFetchPngAt(cfg, send.sha);
+          if (historyImageUrl) URL.revokeObjectURL(historyImageUrl);
+          historyImageUrl = URL.createObjectURL(blob);
+          $('#historyImage').src = historyImageUrl;
+          $('#historyImage').hidden = false;
+          $('#historyActions').hidden = false;
+          $('#historyHint').textContent = 'Sent ' + new Date(send.date).toLocaleString();
+        } catch (e) {
+          $('#historyHint').textContent = explainGhError(e);
+        }
+      });
+      li.appendChild(button);
+      list.appendChild(li);
+    });
+  } catch (e) {
+    $('#historyHint').textContent = explainGhError(e);
+  }
+});
+$('#historyLoad').addEventListener('click', function () {
+  if (state.pending) cancelPending();
+  pushUndo();
+  fillWhite();
+  ctx.drawImage($('#historyImage'), 0, 0, IMG_W, IMG_H);
+  changed();
+  $('#historyDialog').close();
+});
+$('#historyClose').addEventListener('click', function () { $('#historyDialog').close(); });
+
+// ---- Self-test: open the page with ?selftest at the end of the address ------
+
+function runSelfTest() {
+  const results = formatSelfTest();
+  // Also check that this browser's canvas hands pixels back unchanged.
+  const c = document.createElement('canvas');
+  c.width = IMG_W; c.height = IMG_H;
+  const cx = c.getContext('2d', { willReadFrequently: true });
+  cx.putImageData(new ImageData(testPatternRgba(), IMG_W, IMG_H), 0, 0);
+  const viaCanvas = encode1bpp(cx.getImageData(0, 0, IMG_W, IMG_H).data);
+  const direct = encode1bpp(testPatternRgba());
+  results.push({ name: 'this browser\'s canvas keeps pixels exact', pass: viaCanvas.every(function (b, i) { return b === direct[i]; }) });
+  results.push({ name: 'test picture checksum is ' + crc32Hex(direct), pass: true });
+
+  const failed = results.filter(function (r) { return !r.pass; }).length;
+  const box = $('#selftest');
+  box.hidden = false;
+  box.textContent = (failed ? 'SELF-TEST FAILED (' + failed + ')' : 'Self-test passed') + '\n' +
+    results.map(function (r) { return (r.pass ? '  ok    ' : '  FAIL  ') + r.name; }).join('\n');
+}
+
+// ---- Start ------------------------------------------------------------------
+
+fillWhite();
+loadDraft();
+updatePreview();
+if (/[?&]selftest\b/.test(location.search)) runSelfTest();
+</script>
+</body>
+</html>
